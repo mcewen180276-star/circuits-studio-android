@@ -1,8 +1,36 @@
 plugins { id 'com.android.application' }
-android { namespace 'com.circuits.studio'; compileSdk 35
- defaultConfig { applicationId 'com.circuits.studio'; minSdk 23; targetSdk 34; versionCode 2; versionName '1.1' }
+def repo = System.getenv('GITHUB_REPOSITORY') ?: ''
+if (!(repo == '' || repo ==~ /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/)) throw new GradleException('Invalid update repository')
+def signingPath = System.getenv('CIRCUITS_KEYSTORE')
+android {
+    namespace 'com.circuits.studio'
+    compileSdk 35
+    buildFeatures { buildConfig true }
+    defaultConfig {
+        applicationId 'com.circuits.studio'
+        minSdk 23
+        targetSdk 34
+        versionCode 3
+        versionName '1.1.1'
+        buildConfigField 'String', 'UPDATE_REPO', '"' + repo + '"'
+    }
+    signingConfigs {
+        if (signingPath) {
+            persistent {
+                storeFile file(signingPath)
+                storePassword System.getenv('CIRCUITS_STOREPASS')
+                keyAlias System.getenv('CIRCUITS_ALIAS')
+                keyPassword System.getenv('CIRCUITS_KEYPASS')
+                storeType System.getenv('CIRCUITS_STORETYPE') ?: 'PKCS12'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingPath) signingConfig signingConfigs.persistent
+            minifyEnabled false
+        }
+    }
 }
 dependencies { implementation 'androidx.appcompat:appcompat:1.7.0'; implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'; implementation 'androidx.webkit:webkit:1.12.1' }
-
-// Keep Kotlin standard library versions consistent with Cast and AndroidX.
 configurations.configureEach { resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22', 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22', 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22' }

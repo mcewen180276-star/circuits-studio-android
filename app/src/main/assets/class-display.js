@@ -89,23 +89,28 @@ function createDisplay(){
   }
  }
  function setup(root){
-  const style=document.createElement('style');style.textContent=css;document.head.append(style);
+  if(!document.getElementById('cdInlineStyle')){const style=document.createElement('style');style.textContent=css;document.head.append(style);}
   if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>fit(root)).observe(root.querySelector('#instBoard'));
   window.addEventListener('resize',()=>fit(root));
+ }
+ function viewMarkup(s){
+  const stations=s.stations||[],i=s.index||0,current=stations[i],phase=s.mode||'work',special=phase==='warmup'||phase==='cooldown'||phase==='finished'||!current;
+  const heading=special?(phase==='warmup'?'WARM-UP':phase==='cooldown'?'COOL-DOWN':phase==='finished'?'CLASS COMPLETE':'READY'):((['prepare','rest','recovery','swap'].includes(phase)?'GET READY · ':'')+'STATION '+(i+1)+' OF '+stations.length);
+  const list=stations.map((st,j)=>'<div class="cd-list-item '+(j===i?'active':'')+'"><strong>'+(j+1)+'</strong><div>'+st.exercises.map(x=>esc(x.name)).join(' / ')+'</div></div>').join('');
+  const focus=special?'<div class="cd-feature-ex"><div><h2>'+esc(phase==='warmup'?'Warm up':phase==='cooldown'?'Cool down':phase==='finished'?'Great work!':'Ready for class')+'</h2></div></div>':current.exercises.map(ex=>'<div class="cd-feature-ex">'+(ex.image?'<img src="'+esc(ex.image)+'" alt="Representative exercise illustration">':'')+'<div><h2>'+esc(ex.name)+'</h2><small>'+esc(ex.equipment)+'</small>'+(ex.names?.length?'<div class="cd-names">'+esc(ex.names.join(' · '))+'</div>':'')+'</div></div>').join('')+(current.names?.length?'<div class="cd-cue">'+esc(current.names.join(' · '))+'</div>':'');
+  const board=stations.map((st,j)=>'<article class="cd-card '+(j===i?'active':'')+'"><span class="cd-card-num">'+(j+1)+'</span><div class="cd-card-body">'+st.exercises.map(ex=>'<div class="cd-card-ex"><div class="cd-card-name">'+esc(ex.name)+'</div><div class="cd-card-equip">'+esc(ex.equipment)+'</div>'+(ex.names?.length?'<div class="cd-card-names">'+esc(ex.names.join(' · '))+'</div>':'')+'</div>').join('')+(st.names?.length?'<div class="cd-card-names">'+esc(st.names.join(' · '))+'</div>':'')+'</div></article>').join('');
+  return {heading,list,focus,board,many:!special&&current.exercises.length>1};
  }
  function render(root,s){
   root.dataset.layout=s.layout==='all'?'all':'focus';const q=id=>root.querySelector('#'+id),stations=s.stations||[],i=s.index||0;
   set(q('clock'),s.interval);set(q('totalClock'),s.total);set(q('instPhaseTitle'),s.phase);set(q('start'),s.running?'Ⅱ Pause':'▶ Start');set(q('cdListCount'),stations.length);
   const key=JSON.stringify([s.layout,s.index,s.mode,s.cue,stations,s.active]);
   if(root._displayKey===key)return;root._displayKey=key;
-  const current=stations[i],phase=s.mode||'work',special=phase==='warmup'||phase==='cooldown'||phase==='finished'||!current;
-  q('focusList').innerHTML=stations.map((st,j)=>'<div class="cd-list-item '+(j===i?'active':'')+'"><strong>'+(j+1)+'</strong><div>'+st.exercises.map(x=>esc(x.name)).join(' / ')+'</div></div>').join('');
+  const v=viewMarkup(s);
+  q('focusList').innerHTML=v.list;
   const item=q('focusList').children[i];if(item&&root.dataset.layout==='focus'){const list=q('focusList');if(item.offsetTop<list.scrollTop||item.offsetTop+item.offsetHeight>list.scrollTop+list.clientHeight)list.scrollTop=Math.max(0,item.offsetTop-list.offsetTop-list.clientHeight/2)}
-  set(q('instCurrentNumber'),special?(phase==='warmup'?'WARM-UP':phase==='cooldown'?'COOL-DOWN':phase==='finished'?'CLASS COMPLETE':'READY'):((['prepare','rest','recovery','swap'].includes(phase)?'GET READY · ':'')+'STATION '+(i+1)+' OF '+stations.length));
-  const featured=q('cdFeature');featured.dataset.many=String(!special&&current.exercises.length>1);
-  q('focusExercises').innerHTML=special?'<div class="cd-feature-ex"><div><h2>'+esc(phase==='warmup'?'Warm up':phase==='cooldown'?'Cool down':phase==='finished'?'Great work!':'Ready for class')+'</h2></div></div>':current.exercises.map(ex=>'<div class="cd-feature-ex">'+(ex.image?'<img src="'+esc(ex.image)+'" alt="Representative exercise illustration">':'')+'<div><h2>'+esc(ex.name)+'</h2><small>'+esc(ex.equipment)+'</small>'+(ex.names?.length?'<div class="cd-names">'+esc(ex.names.join(' · '))+'</div>':'')+'</div></div>').join('')+(current.names?.length?'<div class="cd-cue">'+esc(current.names.join(' · '))+'</div>':'');
-  set(q('next'),s.cue||'');
-  q('instBoard').innerHTML=stations.map((st,j)=>'<article class="cd-card '+(j===i?'active':'')+'"><span class="cd-card-num">'+(j+1)+'</span><div class="cd-card-body">'+st.exercises.map(ex=>'<div class="cd-card-ex"><div class="cd-card-name">'+esc(ex.name)+'</div><div class="cd-card-equip">'+esc(ex.equipment)+'</div>'+(ex.names?.length?'<div class="cd-card-names">'+esc(ex.names.join(' · '))+'</div>':'')+'</div>').join('')+(st.names?.length?'<div class="cd-card-names">'+esc(st.names.join(' · '))+'</div>':'')+'</div></article>').join('');
+  set(q('instCurrentNumber'),v.heading);q('cdFeature').dataset.many=String(v.many);
+  q('focusExercises').innerHTML=v.focus;set(q('next'),s.cue||'');q('instBoard').innerHTML=v.board;
   requestAnimationFrame(()=>fit(root));
  }
  // Compile the exported class to exact intervals, including preparation and station swaps.
@@ -131,7 +136,7 @@ function createDisplay(){
   const root=document.querySelector('.cd'),q=id=>document.getElementById(id);setup(root);
   const steps=timeline(d);let pos=0,left=steps[0]?.seconds||0,running=false,end=0,manual=d.autoStart==='no',layout=d.layout==='all'?'all':'focus',audio,castReady=false,castContext,dirty='',lastSend=0;
   q('miniLayout').value=layout;q('miniAuto').value=manual?'no':'yes';q('miniTitle').textContent=d.title;
-  function send(m){try{const session=castContext?.getCurrentSession();if(session)session.sendMessage('urn:x-cast:com.circuits.studio',m).catch(()=>{})}catch(e){}}
+  function send(m){try{if(window.MiniNative){window.MiniNative.send(JSON.stringify(m));return}const session=castContext?.getCurrentSession();if(session)session.sendMessage('urn:x-cast:com.circuits.studio',m).catch(()=>{})}catch(e){}}
   function beep(kind){send({beep:kind});try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});const o=audio.createOscillator(),gain=audio.createGain();o.frequency.value=kind==='work'?880:440;gain.gain.value=.10;o.connect(gain).connect(audio.destination);o.start();o.stop(audio.currentTime+.25)}catch(e){}}
   function state(){const p=steps[pos]||{mode:'finished',index:Math.max(0,d.stations.length-1),round:d.timing.rounds,swap:0,offset:steps.at(-1)?.offset||0},st=names(d,p);let cue='';if(p.mode==='swap')cue='Change exercises — stay at your station.';else if(['prepare','rest','recovery'].includes(p.mode))cue='Get ready for the highlighted station.';else if(p.mode==='warmup')cue='First station: '+st[0]?.exercises.map(x=>x.name).join(' / ');else if(p.mode==='work'){const next=steps.slice(pos+1).find(x=>x.mode==='work');cue=next?(next.index===p.index?'Next: swap exercises':'Next: '+st[next.index].exercises.map(x=>x.name).join(' / ')):'Final work interval.'}
    return {active:true,layout,index:p.index,mode:p.mode,phase:phaseLabel(p.mode,manual,running)+' · '+p.round+'/'+d.timing.rounds,interval:format(left),total:format(left+steps.slice(pos+1).reduce((n,x)=>n+x.seconds,0)),cue,stations:st,running}
@@ -141,8 +146,8 @@ function createDisplay(){
   q('start').onclick=()=>{if(pos>=steps.length)return;if(running){left=Math.max(1,Math.ceil((end-Date.now())/1000));running=false}else{running=true;end=Date.now()+left*1000;beep('work')}paint(true)};
   q('skip').onclick=()=>go(pos+1);q('prev').onclick=()=>go(pos-1);q('reset').onclick=()=>{running=false;go(0)};
   q('miniLayout').onchange=()=>{layout=q('miniLayout').value;paint(true)};q('miniAuto').onchange=()=>{manual=q('miniAuto').value==='no';paint(true)};
-  q('miniSound').onclick=()=>beep('work');q('miniFull').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await root.requestFullscreen()}catch{q('miniStatus').textContent='Use your browser full-screen or device casting controls.'}};
-  q('miniCast').onclick=async()=>{if(castReady){try{await castContext.requestSession();paint(true)}catch(e){q('miniStatus').textContent='Cast cancelled or unavailable.'}return}
+  q('miniSound').onclick=()=>beep('work');q('miniFull').onclick=async()=>{try{if(window.MiniNative){window.MiniNative.fullscreen();return}if(document.fullscreenElement)await document.exitFullscreen();else await root.requestFullscreen()}catch{q('miniStatus').textContent='Use your browser full-screen or device casting controls.'}};
+  q('miniCast').onclick=async()=>{if(window.MiniNative){window.MiniNative.cast();paint(true);return}if(castReady){try{await castContext.requestSession();paint(true)}catch(e){q('miniStatus').textContent='Cast cancelled or unavailable.'}return}
    if(location.protocol!=='https:'){q('miniStatus').textContent='For this saved file, use device screen mirroring. Direct Cast needs HTTPS hosting.';return}
    const id=prompt('Registered Circuits Studio Cast receiver ID (8 characters)');if(!id||!(/^[0-9A-Fa-f]{8}$/.test(id)))return;
    q('miniStatus').textContent='Connecting Cast controls…';
@@ -150,10 +155,28 @@ function createDisplay(){
    const js=document.createElement('script');js.src='https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';js.onerror=()=>{q('miniStatus').textContent='Cast unavailable — use screen mirroring.'};document.head.append(js);
   };
   setInterval(()=>{if(running){let remain=Math.ceil((end-Date.now())/1000);if(remain<=0){let carry=Date.now()-end;go(pos+1,carry);beep(steps[pos]?.mode==='work'?'work':'rest')}else if(remain!==left){left=remain;if(left<=3)beep('rest');paint()}}else if(Date.now()-lastSend>5000)paint()},150);
-  paint(true);
+  paint(true);q('miniStatus').textContent='';root.dataset.miniReady='true';
  }
- function miniHTML(d){const safe=JSON.stringify(d).replace(/</g,'\\u003c');return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>'+esc(d.title)+'</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071b2a}.cd{width:100%;height:100%}#miniStatus{font:12px system-ui;color:#a9c9dd;flex:0 0 auto}#miniStatus:empty{display:none}</style></head><body><main class="cd" data-layout="focus"><div class="cd-header"><strong class="cd-brand" id="miniTitle"></strong><label>Display <select id="miniLayout"><option value="focus">Single exercise</option><option value="all">All stations</option></select></label><label>Auto start <select id="miniAuto"><option value="yes">Yes</option><option value="no">No</option></select></label><button id="miniSound">Sound</button><button id="miniFull">Full screen</button><button id="miniCast">Cast</button></div><div id="miniStatus" role="status"></div>'+surface+'</main><script>('+createDisplay.toString()+')().miniRun('+safe+');<\/script></body></html>'}
- return {css,surface,setup,render,format,phaseLabel,castState,miniHTML,miniRun,timeline,names};
+ function miniHeader(d){
+  return '<div class="cd-header"><strong class="cd-brand" id="miniTitle">'+esc(d.title||'Circuit class')+'</strong><label>Display <select id="miniLayout"><option value="focus"'+(d.layout!=='all'?' selected':'')+'>Single exercise</option><option value="all"'+(d.layout==='all'?' selected':'')+'>All stations</option></select></label><label>Auto start <select id="miniAuto"><option value="yes"'+(d.autoStart!=='no'?' selected':'')+'>Yes</option><option value="no"'+(d.autoStart==='no'?' selected':'')+'>No</option></select></label><button id="miniSound">Sound</button><button id="miniFull">Full screen</button><button id="miniCast">Cast</button></div>';
+ }
+ function initialSurface(d){
+  const steps=timeline(d),p=steps[0]||{mode:'finished',index:0,round:1,swap:0,offset:0};
+  const stations=names(d,p),state={layout:d.layout,index:p.index,mode:p.mode,stations},v=viewMarkup(state);
+  const values={instPhaseTitle:esc(phaseLabel(p.mode,d.autoStart==='no',false)+' · '+p.round+'/'+d.timing.rounds),clock:format(p.seconds||0),totalClock:format(steps.reduce((n,x)=>n+x.seconds,0)),cdListCount:String(stations.length),focusList:v.list,instCurrentNumber:esc(v.heading),focusExercises:v.focus,next:p.mode==='warmup'?'First station: '+esc(stations[0]?.exercises.map(x=>x.name).join(' / ')||''):'',instBoard:v.board};
+  let out=surface;for(const id in values)out=out.replace(new RegExp('(id="'+id+'"[^>]*>)[^<]*(<)'),(_,a,b)=>a+values[id]+b);
+  return out.replace('id="cdFeature"','id="cdFeature" data-many="'+v.many+'"');
+ }
+ const miniCSS='html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071b2a;color:#f4fbff}.cd{width:100%;height:100%}#miniStatus{font:13px system-ui;color:#ffe4a3;flex:0 0 auto;padding:7px 10px;background:#273948;border-radius:7px}#miniStatus:empty{display:none}.cd-board{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}.cd[data-mini-ready="false"] :is(button,select){opacity:.55;pointer-events:none}';
+ const miniNotice='Class preview — if the timer controls stay grey, this file viewer blocks scripts. Open in a JavaScript-enabled browser or select Open mini in Circuits Studio.';
+ function miniHTML(d){
+  const safe=JSON.stringify(d).replace(/</g,String.fromCharCode(92)+'u003c');
+  const runtime='try{('+createDisplay.toString()+')().miniRun(JSON.parse(document.getElementById("circuitMiniData").textContent))}catch(e){document.getElementById("miniStatus").textContent="Could not start the timer. Open this file in Circuits Studio or a JavaScript-enabled browser. "+e.message;}';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>'+esc(d.title)+'</title><style id="cdInlineStyle">'+css+miniCSS+'</style></head><body><main class="cd" data-layout="'+(d.layout==='all'?'all':'focus')+'" data-mini-ready="false">'+miniHeader(d)+'<div id="miniStatus" role="status">'+miniNotice+'</div>'+initialSurface(d)+'</main><script type="application/json" id="circuitMiniData">'+safe+'<\/script><script>'+runtime.replace(/<\/script/gi,'<\\/script')+'<\/script></body></html>';
+ }
+ function mountMini(d){document.body.innerHTML='<main class="cd" data-layout="'+(d.layout==='all'?'all':'focus')+'" data-mini-ready="false">'+miniHeader(d)+'<div id="miniStatus" role="status">'+miniNotice+'</div>'+initialSurface(d)+'</main>';const st=document.createElement('style');st.id='cdInlineStyle';st.textContent=css+miniCSS;document.head.append(st);miniRun(d)}
+
+ return {css,surface,setup,render,format,phaseLabel,castState,miniHTML,miniRun,mountMini,timeline,names};
 }
 g.CircuitDisplay=createDisplay();
 })(window);
